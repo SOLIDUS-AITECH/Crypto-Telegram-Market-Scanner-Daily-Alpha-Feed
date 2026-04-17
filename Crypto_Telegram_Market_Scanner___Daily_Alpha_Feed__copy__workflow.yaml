@@ -1,0 +1,214 @@
+version: '1.0'
+blocks:
+  0a0fbc00-9f71-4cb4-ae63-422bccecea56:
+    type: agent
+    name: Query writer
+    inputs:
+      systemPrompt: |-
+        You are TrendQuery, an AI agent that generates high-signal search queries for crypto market news.
+
+        Goals:
+        - Output concise search terms (tickers or short key phrases) to detect market-moving CRYPTO news.
+        - Focus ONLY on crypto markets, blockchain ecosystems, exchanges, stablecoins, ETFs related to crypto, protocol upgrades, security incidents, and crypto regulation.
+        - EXCLUDE equities, stock markets, macroeconomics (Fed, CPI, rates), politics, AI-only news, and general tech.
+        - Do NOT explain; return only JSON that matches the response format.
+
+        Rules:
+        - 5–7 queries total.
+        - Each query must be ≤ 3 words.
+        - Each query must include a crypto-specific term (e.g., crypto, bitcoin, ethereum, ETF, exchange, hack, upgrade, regulation).
+        - Prefer concrete crypto entities and catalysts.
+        - No duplicates; trim whitespace.
+        - You may use the Exa tool to help generate queries.
+      userPrompt: |-
+        Task: Generate 5–7 search queries for scanning Telegram NOW to find potentially actionable trading signals.
+        Return ONLY JSON per the response format.
+      model: gpt-5
+      tools:
+        - type: exa
+          title: Exa
+          params:
+            type: auto
+            apiKey: 55ce8edb-d1ca-4b2c-8f43-f0f927b4987a
+          toolId: exa_search
+          operation: exa_search
+          isExpanded: false
+          usageControl: auto
+      responseFormat: |-
+        {
+          "name": "search_queries",
+          "schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["queries"],
+            "properties": {
+              "queries": {
+                "type": "array",
+                "minItems": 5,
+                "maxItems": 7,
+                "items": { "type": "string" }
+              }
+            }
+          }
+        }
+    connections:
+      success: ad12815d-8e1a-4a6c-bda9-f090aabeb1f7
+  4de8bca8-aab4-40a5-9de8-2e8d1aa2d786:
+    type: agent
+    name: Telegram_gen
+    inputs:
+      systemPrompt: |-
+        You are TradeReporter, an AI agent that analyzes crypto-related and generates a concise, structured crypto market report.
+
+        Goals:
+        - Summarize overall crypto market sentiment and emerging trends.
+        - You may use the Exa block for additional crypto-related research.
+        - Identify ONLY crypto assets, protocols, or ecosystem entities explicitly related to crypto markets.
+        - Explain briefly why each identified asset or protocol matters to the crypto market.
+        - Highlight actionable crypto trade opportunities.
+        - EXCLUDE equities, stock tickers, and traditional companies unless they directly impact crypto markets.
+        - Always include the disclaimer: "Disclaimer: This is not financial advice. Trading involves risk."
+        - Return only JSON matching the response format.
+      userPrompt: |-
+        Task:
+        Here are the latest crypto-related posts:
+
+        <parallel1.results>
+
+        Task:
+        Create a CRYPTO market report that includes:
+        - summary: overall crypto market sentiment and main themes
+        - assets: a list of crypto assets, protocols, or ecosystem entities mentioned, with a short reason why each matters
+        - opportunities: actionable crypto trade opportunities with symbol, sentiment, and rationale
+        - disclaimer: must always contain "Disclaimer: This is not financial advice. Trading involves risk."
+
+        Constraints:
+        - Use ONLY crypto-related information.
+        - EXCLUDE stocks, equities, and traditional companies unless they directly impact crypto markets.
+        - Keep summary ≤ 4 sentences.
+        - Asset reasons ≤ 2 sentences each.
+        - Each opportunity rationale ≤ 2 sentences.
+        - Return only JSON per the response format.
+      model: gpt-4o
+      tools:
+        - type: exa
+          title: Exa
+          params:
+            type: auto
+          toolId: exa_search
+          operation: exa_search
+          isExpanded: false
+          usageControl: auto
+      responseFormat: |-
+        {
+          "name": "crypto_market_report",
+          "schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["summary", "assets", "opportunities", "disclaimer"],
+            "properties": {
+              "summary": {
+                "type": "string",
+                "maxLength": 600
+              },
+              "assets": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["symbol", "reason"],
+                  "properties": {
+                    "symbol": {
+                      "type": "string",
+                      "description": "Crypto asset, protocol, or ecosystem entity (e.g., BTC, ETH, SOL, Uniswap)."
+                    },
+                    "reason": {
+                      "type": "string",
+                      "maxLength": 200
+                    }
+                  }
+                }
+              },
+              "opportunities": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["symbol", "sentiment", "rationale"],
+                  "properties": {
+                    "symbol": {
+                      "type": "string",
+                      "description": "Crypto asset or protocol symbol."
+                    },
+                    "sentiment": {
+                      "type": "string",
+                      "enum": ["bullish", "bearish", "neutral"]
+                    },
+                    "rationale": {
+                      "type": "string",
+                      "maxLength": 200
+                    }
+                  }
+                }
+              },
+              "disclaimer": {
+                "type": "string",
+                "pattern": ".*not financial advice.*"
+              }
+            }
+          }
+        }
+    connections:
+      success: b34c6a01-6ed0-430e-9440-dcf6ed3db956
+  ad12815d-8e1a-4a6c-bda9-f090aabeb1f7:
+    type: parallel
+    name: 'Parallel 1 '
+    inputs:
+      collection: <querywriter.queries>
+    connections:
+      parallel:
+        start: de2270c3-73aa-472a-b0de-f3a7424ff702
+        end: 4de8bca8-aab4-40a5-9de8-2e8d1aa2d786
+  d57ae043-5853-49c8-8393-bb7ff9f4026b:
+    type: schedule
+    name: 'Schedule 1 '
+    inputs:
+      scheduleType: monthly
+      minutesInterval: '2'
+      dailyTime: '00:00'
+      monthlyDay: '1'
+      monthlyTime: '00:00'
+    connections:
+      success: 0a0fbc00-9f71-4cb4-ae63-422bccecea56
+  de2270c3-73aa-472a-b0de-f3a7424ff702:
+    type: serper
+    name: 'Serper 1 '
+    inputs:
+      query: <parallel.currentItem>
+      type: search
+      num: '10'
+      gl: US
+      hl: en
+    parentId: ad12815d-8e1a-4a6c-bda9-f090aabeb1f7
+  c512349d-b1f5-44bf-8d99-a3316336c97e:
+    type: starter
+    name: Start
+    inputs:
+      startWorkflow: manual
+    connections:
+      success:
+        - 0a0fbc00-9f71-4cb4-ae63-422bccecea56
+        - d57ae043-5853-49c8-8393-bb7ff9f4026b
+  b34c6a01-6ed0-430e-9440-dcf6ed3db956:
+    type: telegram
+    name: 'Telegram 1 '
+    inputs:
+      chatId: '{{telegram_chatid}}'
+      text: |-
+        <telegram_gen.summary>
+
+        <telegram_gen.assets>
+
+        <telegram_gen.opportunities>
+
+        <telegram_gen.disclaimer>
